@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Explorador Interactivo de Termometría</title>
+    <!-- Chosen Palette: "Calm Harmony" (Azules profesionales y grises neutros) -->
+    <!-- Application Structure Plan: 
+        La aplicación está diseñada como un panel de control interactivo de una sola página, no como un informe lineal.
+        1.  Navegación Fija (Header): Permite saltar a las secciones clave (Intro, Principios, Explorador, Gráficos, Recursos).
+        2.  Introducción: Contexto general.
+        3.  Principios Clave (Sección Interactiva): 4 tarjetas de principios que actúan como botones de filtro. Al hacer clic, filtran la sección "Explorador" y se desplazan a ella. Esto fomenta la exploración guiada.
+        4.  Explorador Interactivo (Núcleo de la App): El corazón de la SPA. Contiene:
+            a.  Controles de Filtro: Un <select> para el principio y dos <input> numéricos para el rango de temperatura.
+            b.  Botones de Acción: "Filtrar" y "Restablecer".
+            c.  Contenedor de Resultados: Un div poblado dinámicamente por JS con tarjetas de información.
+        5.  Visualizaciones Comparativas: Dos contenedores de gráficos (Rango y Resolución) que se actualizan dinámicamente vía JS (función updateCharts) en función de los filtros aplicados en el "Explorador".
+        6.  Recursos: Lista de enlaces estáticos.
+        Esta estructura centrada en el "Explorador" convierte al usuario de un lector pasivo (del informe original) a un usuario activo que puede consultar la base de datos de termómetros según sus necesidades específicas (ej. "Necesito un termómetro que mida 1000°C").
+    -->
+    <!-- Visualization & Content Choices:
+        1.  Report Info (Tabla de Termómetros):
+            -   Goal: Permitir la consulta y comparación detallada de la base de datos.
+            -   Viz/Method: Filtros (HTML) + Tarjetas de Resultados Dinámicas (HTML/JS).
+            -   Interaction: El usuario selecciona el principio y/o el rango de temperatura. JS filtra la base de datos (array de JS) y repobla el DOM con tarjetas de resultados.
+            -   Justification: Mucho más usable que una tabla estática gigante. Permite al usuario encontrar lo que necesita.
+        2.  Report Info (Datos de Rango):
+            -   Goal: Comparar visualmente los rangos operativos.
+            -   Viz/Method: Gráfico de Barras Flotantes (Chart.js, tipo 'bar', indexAxis 'y').
+            -   Interaction: El gráfico se actualiza dinámicamente (updateCharts()) para mostrar solo los datos que coinciden con los filtros del Explorador.
+            -   Justification: Mantiene la consistencia visual; el gráfico refleja el estado actual de los datos filtrados.
+        3.  Report Info (Datos de Resolución):
+            -   Goal: Comparar la precisión/resolución.
+            -   Viz/Method: Gráfico de Barras Vertical (Chart.js, tipo 'bar').
+            -   Interaction: Se actualiza dinámicamente (updateCharts()) con los filtros del Explorador.
+            -   Justification: Igual que el gráfico de rangos, proporciona retroalimentación visual conectada a la interacción del usuario.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        html {
+            scroll-behavior: smooth;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+            max-height: 450px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 450px;
+            }
+        }
+        .chart-container-sm {
+            position: relative;
+            width: 100%;
+            max-width: 700px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px;
+            max-height: 400px;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <header class="bg-[#004AAD] text-white p-4 shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center">
+            <h1 class="text-2xl font-bold">Explorador Interactivo de Termometría</h1>
+            <nav class="mt-2 md:mt-0">
+                <a href="#intro" class="px-3 py-2 rounded hover:bg-[#0079FF]">Introducción</a>
+                <a href="#principios" class="px-3 py-2 rounded hover:bg-[#0079FF]">Principios</a>
+                <a href="#explorador" class="px-3 py-2 rounded hover:bg-[#0079FF]">Explorador</a>
+                <a href="#visualizaciones" class="px-3 py-2 rounded hover:bg-[#0079FF]">Gráficos</a>
+                <a href="#recursos" class="px-3 py-2 rounded hover:bg-[#0079FF]">Recursos</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-8">
+
+        <section id="intro" class="bg-white rounded-lg shadow-lg p-6 md:p-8 mb-8 scroll-mt-24">
+            <h2 class="text-3xl font-bold text-[#004AAD] mb-4">Bienvenido al Explorador de Termometría</h2>
+            <p class="text-lg text-gray-700 leading-relaxed">
+                La temperatura es una de las variables físicas más medidas. Seleccionar el termómetro adecuado es crucial y depende fundamentalmente del principio de medición, el rango, la precisión y el entorno de aplicación.
+                Esta aplicación interactiva está diseñada para ayudarle a explorar y comparar diferentes tipos de termómetros. A diferencia de un informe estático, aquí puede filtrar activamente los instrumentos según sus necesidades específicas y ver cómo se comparan visualmente.
+            </p>
+        </section>
+
+        <section id="principios" class="mb-8 scroll-mt-24">
+            <h2 class="text-3xl font-bold text-[#004AAD] mb-6 text-center">Principios de Medición Clave</h2>
+            <p class="text-center text-gray-700 mb-6 max-w-3xl mx-auto">
+                Los termómetros funcionan según varios principios físicos. A continuación se muestran los más comunes. Haga clic en un principio para filtrar automáticamente la base de datos en el explorador de abajo y ver solo los instrumentos que utilizan esa tecnología.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                
+                <div id="card-dilatacion" data-principle="dilatacion" class="bg-white rounded-lg shadow-md p-6 flex flex-col items-center text-center transition-all transform hover:scale-105 hover:shadow-xl cursor-pointer">
+                    <span class="text-5xl mb-4">🌡️</span>
+                    <h3 class="text-xl font-semibold text-[#004AAD] mb-2">Dilatación Térmica</h3>
+                    <p class="text-gray-600">Mide el cambio de volumen (líquido) o longitud (metal) del material con la temperatura.</p>
+                </div>
+
+                <div id="card-resistencia" data-principle="resistencia" class="bg-white rounded-lg shadow-md p-6 flex flex-col items-center text-center transition-all transform hover:scale-105 hover:shadow-xl cursor-pointer">
+                    <span class="text-5xl mb-4">⚡</span>
+                    <h3 class="text-xl font-semibold text-[#004AAD] mb-2">Resistencia Eléctrica</h3>
+                    <p class="text-gray-600">Mide el cambio en la resistencia eléctrica de un metal (RTD) o semiconductor (Termistor).</p>
+                </div>
+
+                <div id="card-termoelectrico" data-principle="termoelectrico" class="bg-white rounded-lg shadow-md p-6 flex flex-col items-center text-center transition-all transform hover:scale-105 hover:shadow-xl cursor-pointer">
+                    <span class="text-5xl mb-4">🔌</span>
+                    <h3 class="text-xl font-semibold text-[#004AAD] mb-2">Efecto Termoeléctrico</h3>
+                    <p class="text-gray-600">Mide el voltaje (Efecto Seebeck) generado en la unión de dos metales disímiles.</p>
+                </div>
+
+                <div id="card-radiacion" data-principle="radiacion" class="bg-white rounded-lg shadow-md p-6 flex flex-col items-center text-center transition-all transform hover:scale-105 hover:shadow-xl cursor-pointer">
+                    <span class="text-5xl mb-4">☀️</span>
+                    <h3 class="text-xl font-semibold text-[#004AAD] mb-2">Radiación Térmica</h3>
+                    <p class="text-gray-600">Mide la energía infrarroja emitida por un objeto para determinar su temperatura sin contacto.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="explorador" class="bg-white rounded-lg shadow-lg p-6 md:p-8 mb-8 scroll-mt-24">
+            <h2 class="text-3xl font-bold text-[#004AAD] mb-4">Explorador Interactivo de Termómetros</h2>
+            <p class="text-gray-700 mb-6">
+                Utilice las herramientas a continuación para filtrar nuestra base de datos de termómetros. Puede seleccionar un principio de medición, especificar el rango de temperatura que necesita medir, o ambas cosas. Los resultados en las tarjetas de abajo y los gráficos comparativos se actualizarán dinámicamente.
+            </p>
+            
+            <div class="bg-gray-50 p-6 rounded-md border border-gray-200 grid grid-cols-1 md:grid-cols-3 gap-4 items-end mb-6">
+                <div>
+                    <label for="filter-principle" class="block text-sm font-medium text-gray-700 mb-1">Principio de Medición</label>
+                    <select id="filter-principle" class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-[#0079FF] focus:border-[#0079FF]">
+                        <option value="todos">Todos los Principios</option>
+                        <option value="dilatacion">Dilatación Térmica</option>
+                        <option value="resistencia">Resistencia Eléctrica</option>
+                        <option value="termoelectrico">Efecto Termoeléctrico</option>
+                        <option value="radiacion">Radiación Térmica</option>
+                        <option value="presion_gas">Presión de Gas</option>
+                    </select>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="filter-min-temp" class="block text-sm font-medium text-gray-700 mb-1">Temp. Mínima Requerida (°C)</label>
+                        <input type="number" id="filter-min-temp" placeholder="Ej: -50" class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-[#0079FF] focus:border-[#0079FF]">
+                    </div>
+                    <div>
+                        <label for="filter-max-temp" class="block text-sm font-medium text-gray-700 mb-1">Temp. Máxima Requerida (°C)</label>
+                        <input type="number" id="filter-max-temp" placeholder="Ej: 1000" class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-[#0079FF] focus:border-[#0079FF]">
+                    </div>
+                </div>
+
+                <div class="flex space-x-4">
+                    <button id="filter-btn" class="w-full bg-[#0079FF] text-white font-semibold py-2 px-4 rounded-md shadow hover:bg-[#005cbF] transition-colors">Filtrar</button>
+                    <button id="reset-btn" class="w-full bg-gray-500 text-white font-semibold py-2 px-4 rounded-md shadow hover:bg-gray-600 transition-colors">Restablecer</button>
+                </div>
+            </div>
+
+            <h3 class="text-2xl font-semibold text-gray-800 mb-4">Resultados del Filtro</h3>
+            <div id="results-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            </div>
+        </section>
+
+        <section id="visualizaciones" class="bg-white rounded-lg shadow-lg p-6 md:p-8 mb-8 scroll-mt-24">
+            <h2 class="text-3xl font-bold text-[#004AAD] mb-4">Visualizaciones Comparativas</h2>
+            <p class="text-gray-700 mb-8">
+                Estos gráficos comparan los rangos de medición y las resoluciones típicas de los instrumentos. Se actualizan automáticamente para reflejar los filtros que aplique en el Explorador Interactivo, permitiéndole comparar visualmente solo los dispositivos que cumplen sus criterios.
+            </p>
+
+            <div class="mb-12">
+                <h3 class="text-2xl font-semibold text-gray-800 mb-4 text-center">Comparativa de Rangos de Medición (°C)</h3>
+                <div class="chart-container">
+                    <canvas id="rangeChart"></canvas>
+                </div>
+            </div>
+
+            <div>
+                <h3 class="text-2xl font-semibold text-gray-800 mb-4 text-center">Comparativa de Resolución Típica (°C)</h3>
+                <div class="chart-container-sm">
+                    <canvas id="resolutionChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section id="recursos" class="bg-white rounded-lg shadow-lg p-6 md:p-8 scroll-mt-24">
+            <h2 class="text-3xl font-bold text-[#004AAD] mb-4">Recursos y Documentación</h2>
+            <p class="text-gray-700 mb-6">Para una investigación más profunda, se recomiendan los siguientes recursos y normas que sirvieron de base para esta aplicación:</p>
+            <ul class="list-disc list-inside space-y-2 text-gray-700">
+                <li><a href="https://www.omega.com/en-us/resources" target="_blank" class="text-[#0079FF] hover:underline">Omega Engineering - Centro de Recursos Técnicos (LIG, RTD, Termopares)</a></li>
+                <li><a href="https://www.fluke.com/es-mx/informacion/blog/temperatura/que-es-un-termometro-infrarrojo" target="_blank" class="text-[#0079FF] hover:underline">Fluke Corporation - ¿Qué es un termómetro infrarrojo?</a></li>
+                <li><a href="https://www.astm.org/e1-14.html" target="_blank" class="text-[#0079FF] hover:underline">ASTM E1 (Especificación para termómetros LIG)</a></li>
+                <li><a href="https://www.iec.ch/webstore/publication/3383" target="_blank" class="text-[#0079FF] hover:underline">IEC 60751 (Estándar para RTDs de platino industriales)</a></li>
+                <li><a href="https://www.astm.org/e230-e230m-17.html" target="_blank" class="text-[#0079FF] hover:underline">ASTM E230/E230M (Especificación para termopares)</a></li>
+                <li><a href="https://www.astm.org/e1256-17.html" target="_blank" class="text-[#0079FF] hover:underline">ASTM E1256 (Normas para termómetros de radiación IR)</a></li>
+                <li><a href="https://www.britannica.com/technology/thermometer" target="_blank" class="text-[#0079FF] hover:underline">Britannica - Termómetro de Gas</a></li>
+            </ul>
+        </section>
+
+    </main>
+
+    <footer class="text-center p-6 mt-8 text-gray-500 text-sm">
+        <p>Aplicación SPA interactiva generada para la exploración de principios de termometría. No se utilizó SVG ni Mermaid JS.</p>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            const db = [
+                { id: 'lig_alcohol', principle: 'dilatacion', name: 'Termómetro LIG (Alcohol)', range: [-80, 70], resolution: 0.5, source: 'Omega (LIG)' },
+                { id: 'lig_hg', principle: 'dilatacion', name: 'Termómetro LIG (Mercurio)', range: [-38, 350], resolution: 0.1, norm: 'ASTM E1' },
+                { id: 'bimetal', principle: 'dilatacion', name: 'Termómetro bimetálico', range: [-70, 600], resolution: 2.5, source: 'Fabricantes' },
+                { id: 'rtd_pt100', principle: 'resistencia', name: 'RTD (Pt100)', range: [-200, 850], resolution: 0.01, norm: 'IEC 60751' },
+                { id: 'termistor_ntc', principle: 'resistencia', name: 'Termistor (NTC)', range: [-100, 300], resolution: 0.01, source: 'Fabricantes' },
+                { id: 'tc_k', principle: 'termoelectrico', name: 'Termopar (Tipo K)', range: [-200, 1250], resolution: 0.1, norm: 'ASTM E230' },
+                { id: 'tc_j', principle: 'termoelectrico', name: 'Termopar (Tipo J)', range: [0, 750], resolution: 0.1, norm: 'ASTM E230' },
+                { id: 'tc_t', principle: 'termoelectrico', name: 'Termopar (Tipo T)', range: [-250, 350], resolution: 0.1, norm: 'ASTM E230' },
+                { id: 'tc_s', principle: 'termoelectrico', name: 'Termopar (Tipo S)', range: [0, 1450], resolution: 0.1, norm: 'ASTM E230' },
+                { id: 'ir_pirometro', principle: 'radiacion', name: 'Pirómetro Infrarrojo (IR)', range: [-50, 3000], resolution: 0.1, norm: 'ASTM E1256' },
+                { id: 'gas', principle: 'presion_gas', name: 'Termómetro de gas (Patrón)', range: [-271, 538], resolution: 0.001, source: 'Britannica' }
+            ];
+
+            let chartRange = null;
+            let chartResolution = null;
+            let currentFilteredData = [...db];
+
+            const resultsContainer = document.getElementById('results-container');
+            const filterPrinciple = document.getElementById('filter-principle');
+            const filterMinTemp = document.getElementById('filter-min-temp');
+            const filterMaxTemp = document.getElementById('filter-max-temp');
+            const filterBtn = document.getElementById('filter-btn');
+            const resetBtn = document.getElementById('reset-btn');
+            const navLinks = document.querySelectorAll('header nav a');
+            const principleCards = [
+                document.getElementById('card-dilatacion'),
+                document.getElementById('card-resistencia'),
+                document.getElementById('card-termoelectrico'),
+                document.getElementById('card-radiacion')
+            ];
+
+            function populateResults(data) {
+                resultsContainer.innerHTML = '';
+                if (data.length === 0) {
+                    resultsContainer.innerHTML = '<p class="text-gray-500 col-span-full text-center">No se encontraron instrumentos que coincidan con los filtros seleccionados.</p>';
+                    return;
+                }
+                data.forEach(item => {
+                    const card = `
+                        <div class="bg-white rounded-lg shadow-md p-5 border border-gray-200 transition-all hover:shadow-lg">
+                            <h4 class="text-lg font-bold text-[#004AAD] mb-2">${item.name}</h4>
+                            <p class="text-sm text-gray-600 mb-1"><strong class="text-gray-800">Principio:</strong> ${item.principle}</p>
+                            <p class="text-sm text-gray-600 mb-1"><strong class="text-gray-800">Rango:</strong> ${item.range[0]} °C a ${item.range[1]} °C</p>
+                            <p class="text-sm text-gray-600 mb-1"><strong class="text-gray-800">Resolución Típica:</strong> ${item.resolution} °C</p>
+                            ${item.norm ? `<p class="text-xs text-gray-500 mt-2">Norma: ${item.norm}</p>` : ''}
+                            ${item.source ? `<p class="text-xs text-gray-500 mt-2">Fuente: ${item.source}</p>` : ''}
+                        </div>
+                    `;
+                    resultsContainer.innerHTML += card;
+                });
+            }
+
+            function updateCharts(data) {
+                const labels = data.map(item => item.name);
+                const rangeData = data.map(item => item.range);
+                const resolutionData = data.map(item => item.resolution);
+
+                chartRange.data.labels = labels;
+                chartRange.data.datasets[0].data = rangeData;
+                chartRange.update();
+
+                chartResolution.data.labels = labels;
+                chartResolution.data.datasets[0].data = resolutionData;
+                chartResolution.update();
+            }
+
+            function filterData() {
+                const principle = filterPrinciple.value;
+                const minTemp = parseFloat(filterMinTemp.value);
+                const maxTemp = parseFloat(filterMaxTemp.value);
+
+                currentFilteredData = db.filter(item => {
+                    let matchesPrinciple = true;
+                    let matchesMinTemp = true;
+                    let matchesMaxTemp = true;
+
+                    if (principle !== 'todos') {
+                        matchesPrinciple = item.principle === principle;
+                    }
+
+                    if (!isNaN(minTemp)) {
+                        matchesMinTemp = item.range[0] <= minTemp;
+                    }
+                    
+                    if (!isNaN(maxTemp)) {
+                        matchesMaxTemp = item.range[1] >= maxTemp;
+                    }
+
+                    return matchesPrinciple && matchesMinTemp && matchesMaxTemp;
+                });
+
+                populateResults(currentFilteredData);
+                updateCharts(currentFilteredData);
+            }
+
+            function resetFilters() {
+                filterPrinciple.value = 'todos';
+                filterMinTemp.value = '';
+                filterMaxTemp.value = '';
+                
+                currentFilteredData = [...db];
+                populateResults(currentFilteredData);
+                updateCharts(currentFilteredData);
+            }
+
+            function initCharts() {
+                const initialLabels = db.map(item => item.name);
+                const initialRangeData = db.map(item => item.range);
+                const initialResolutionData = db.map(item => item.resolution);
+
+                const commonTooltipConfig = {
+                    backgroundColor: '#004AAD',
+                    titleFont: { size: 14, weight: 'bold' },
+                    bodyFont: { size: 12 },
+                    padding: 10,
+                    cornerRadius: 4,
+                    displayColors: false
+                };
+
+                const rangeCtx = document.getElementById('rangeChart').getContext('2d');
+                chartRange = new Chart(rangeCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: initialLabels,
+                        datasets: [{
+                            label: 'Rango de Medición (°C)',
+                            data: initialRangeData,
+                            backgroundColor: '#0079FF',
+                            borderColor: '#004AAD',
+                            borderWidth: 1,
+                            borderRadius: 4,
+                            borderSkipped: false
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { title: { display: true, text: 'Temperatura (°C)', font: { size: 14, weight: '600' } } }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                ...commonTooltipConfig,
+                                callbacks: {
+                                    title: (tooltipItems) => tooltipItems[0].label,
+                                    label: (context) => `Rango: ${context.raw[0]} °C a ${context.raw[1]} °C`
+                                }
+                            }
+                        }
+                    }
+                });
+
+                const resolutionCtx = document.getElementById('resolutionChart').getContext('2d');
+                chartResolution = new Chart(resolutionCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: initialLabels,
+                        datasets: [{
+                            label: 'Resolución Típica (°C)',
+                            data: initialResolutionData,
+                            backgroundColor: '#00BFFF',
+                            borderColor: '#0079FF',
+                            borderWidth: 1,
+                            borderRadius: 4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: { title: { display: true, text: 'Resolución (°C)', font: { size: 14, weight: '600' } } }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                ...commonTooltipConfig,
+                                callbacks: {
+                                    title: (tooltipItems) => tooltipItems[0].label,
+                                    label: (context) => `Resolución: ${context.raw} °C`
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            filterBtn.addEventListener('click', filterData);
+            resetBtn.addEventListener('click', resetFilters);
+
+            navLinks.forEach(link => {
+                link.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const targetId = link.getAttribute('href');
+                    document.querySelector(targetId).scrollIntoView();
+                });
+            });
+
+            principleCards.forEach(card => {
+                card.addEventListener('click', () => {
+                    const principle = card.getAttribute('data-principle');
+                    filterPrinciple.value = principle;
+                    filterData();
+                    document.getElementById('explorador').scrollIntoView();
+                });
+            });
+
+            initCharts();
+            populateResults(db);
+        });
+    </script>
+</body>
+</html>
+
